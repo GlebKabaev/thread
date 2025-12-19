@@ -1,6 +1,7 @@
 package com.example;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -9,7 +10,7 @@ public class Main {
         System.out.println(i.get());
         i.addAndGet(1);
         try {
-            Thread.sleep(500);
+            Thread.sleep(100);
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         }
@@ -20,26 +21,41 @@ public class Main {
         Lock lock = new ReentrantLock();
         final int count = 10;
         AtomicInteger i = new AtomicInteger(0);
+        Condition even = lock.newCondition();
+        Condition odd = lock.newCondition();
 
         Thread thread1 = new Thread(() -> {
             while (i.get() < count) {
                 lock.lock();
                 try {
-                    if (i.get() % 2 == 0) {
+                    while (i.get() % 2 != 0) {
+                        even.await();
+                    }
+                    if (i.get() < count) {
                         print(i);
                     }
+                    odd.signal();
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
                 } finally {
                     lock.unlock();
                 }
             }
         });
+
         Thread thread2 = new Thread(() -> {
             while (i.get() < count) {
                 lock.lock();
                 try {
-                    if (i.get() % 2 != 0) {
+                    while (i.get() % 2 == 0) {
+                        odd.await();
+                    }
+                    if (i.get() < count) {
                         print(i);
                     }
+                    even.signal();
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
                 } finally {
                     lock.unlock();
                 }
